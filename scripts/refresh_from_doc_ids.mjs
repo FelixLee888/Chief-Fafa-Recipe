@@ -2,6 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import {
   GOOGLE_DOCS_DEFAULT_SCOPE,
   exchangeServiceAccountAccessToken,
@@ -99,7 +100,7 @@ const INGREDIENT_INLINE_ITEM_RE =
   /([A-Za-z\u00C0-\u024F\u3400-\u9fff][A-Za-z0-9\u00C0-\u024F\u3400-\u9fff'’()\/,&.+\- ]{0,72}?)\s*(\d+(?:\.\d+)?)\s*(kg|g|mg|ml|l|cc|oz|lb|lbs|tbsp|tsp|cups?|pcs?|pc|克|公斤|毫升|公升|茶匙|湯匙|汤匙|大匙|小匙|條|条|隻|只|個|个|片|塊|块|顆|颗|粒)/giu;
 const INGREDIENT_PLACEHOLDER_RE =
   /^(?:not clearly detected from source\.?|see source url for full ingredients list\.?|n\/a|none|tbd)$/i;
-const METHOD_PLACEHOLDER_RE = /^(?:see source url for full method\.?|n\/a|none|tbd)$/i;
+const METHOD_PLACEHOLDER_RE = /^(?:(?:\d+\.\s*)?not clearly detected from source\.?|see source url for full method\.?|n\/a|none|tbd)$/i;
 const TITLE_PLACEHOLDER_RE =
   /(?:<\s*image[^>]*>|image[_\s-]*attachment(?:_here)?|__\s*chief[_\s-]*fafa[_\s-]*payload\s*__|chief[_\s-]*fafa[_\s-]*payload|\[\[image:[^\]]+\]\]|["']?__\w+__["']?)/i;
 const TITLE_LABEL_RE =
@@ -1573,6 +1574,8 @@ function isUsableRecipeTitle(title) {
   if ((compact.length < 3 && !allowShortCjkTitle) || compact.length > 140) return false;
   if (!/[\p{L}\p{N}]/u.test(clean)) return false;
   if (/^https?:\/\//i.test(clean)) return false;
+  if (/^(?:instagram|facebook|tiktok|youtube)(?:\s+(?:post|reel|video|recipe))?$/i.test(clean)) return false;
+  if (/^(?:unverified|source unavailable|recipe not identified)\b/i.test(clean)) return false;
   if (TITLE_PLACEHOLDER_RE.test(clean)) return false;
   if (TITLE_STOP_RE.test(clean)) return false;
   if (looksLikeMetadataValue(clean)) return false;
@@ -2285,6 +2288,14 @@ function isGenericSummary(summary) {
   return false;
 }
 
+function recipePublicationIssue(recipe) {
+  if (!isUsableRecipeTitle(recipe.title)) return 'recipe title is not identified';
+  if (isPlaceholderIngredients(recipe.ingredients) && isPlaceholderInstructions(recipe.instructions)) {
+    return 'no verified ingredients or method';
+  }
+  return '';
+}
+
 function inferRecipeMode(title, type, ingredients) {
   const blob = `${String(title || '')} ${String(type || '')} ${(Array.isArray(ingredients) ? ingredients.join(' ') : '')}`.toLowerCase();
   if (/(cheesecake|sponge|cotton|castella|cake|蛋糕|芝士蛋糕|海綿|海绵|棉花蛋糕)/i.test(blob)) return 'bake-cake';
@@ -2699,7 +2710,7 @@ async function main() {
         rawText: combinedText
       });
 
-      report.push({
+      const reportRecord = {
         status: 'ok',
         docId,
         listedName: entry.name || '',
@@ -2713,7 +2724,8 @@ async function main() {
         sourceDescriptionUsed,
         imageOcrUsed,
         candidateUrls: urls.slice(0, 30)
-      });
+      };
+      report.push(reportRecord);
 
       const recipeBase = {
         title,
@@ -2767,6 +2779,14 @@ async function main() {
         }
       }
 
+      const publicationIssue = recipePublicationIssue(recipeBase);
+      if (publicationIssue) {
+        reportRecord.status = 'skipped';
+        reportRecord.reason = publicationIssue;
+        process.stdout.write(`Skipped ${docId}: ${publicationIssue}.\n`);
+        continue;
+      }
+
       const translations = await buildRecipeTranslations(recipeBase, sourceLanguage, translationConfig);
 
       recipes.push({
@@ -2801,7 +2821,7 @@ async function main() {
       sourceType: resolved.source === 'drive' ? 'docs-api-drive-list' : 'docs-api-batch',
       discoveredDocCount: docIds.length,
       processedDocCount: recipes.length,
-      skippedDocCount: report.filter((item) => item.status === 'error').length,
+      skippedDocCount: report.filter((item) => item.status !== 'ok').length,
       locales: ['en', 'zh-Hant', 'ja']
     },
     recipes
@@ -2817,7 +2837,11 @@ async function main() {
   process.stdout.write(`Wrote ${recipes.length} recipes to ${OUTPUT_RECIPES}\n`);
 }
 
-main().catch((error) => {
-  process.stderr.write(`${error.message}\n`);
-  process.exitCode = 1;
-});
+export { isUsableRecipeTitle, isPlaceholderIngredients, isPlaceholderInstructions, recipePublicationIssue };
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 1;
+  });
+}

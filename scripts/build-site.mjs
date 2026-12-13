@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { recipePublicationIssue } from './refresh_from_doc_ids.mjs';
 
 const DATA_PATH = path.resolve('data/recipes.json');
 const STATIC_DIR = path.resolve('static');
@@ -792,6 +793,13 @@ async function main() {
   if (!payload.recipes || payload.recipes.length === 0) {
     throw new Error('data/recipes.json has no recipes. Run the importer first.');
   }
+  const recipes = payload.recipes.filter((recipe) => !recipePublicationIssue(recipe));
+  if (recipes.length === 0) {
+    throw new Error('No verified recipes are available to publish.');
+  }
+  if (recipes.length !== payload.recipes.length) {
+    process.stdout.write(`Excluded ${payload.recipes.length - recipes.length} unverified recipe records.\n`);
+  }
 
   await fs.rm(OUTPUT_DIR, { recursive: true, force: true });
   await fs.mkdir(OUTPUT_DIR, { recursive: true });
@@ -804,13 +812,13 @@ async function main() {
 
     const indexHtml = buildIndexHtml({
       site: payload.site,
-      recipes: payload.recipes,
+      recipes,
       locale
     });
     await fs.writeFile(path.join(localeRoot, 'index.html'), indexHtml, 'utf8');
 
     await Promise.all(
-      payload.recipes.map(async (recipe) => {
+      recipes.map(async (recipe) => {
         const html = buildRecipeHtml({ site: payload.site, recipe, locale });
         await fs.writeFile(path.join(recipeDir, `${recipe.slug}.html`), html, 'utf8');
       })
@@ -818,10 +826,10 @@ async function main() {
   }
 
   await fs.writeFile(path.join(OUTPUT_DIR, 'index.html'), buildRootIndex(), 'utf8');
-  await fs.writeFile(path.join(OUTPUT_DIR, 'sitemap.xml'), buildSitemap(payload.recipes), 'utf8');
+  await fs.writeFile(path.join(OUTPUT_DIR, 'sitemap.xml'), buildSitemap(recipes), 'utf8');
   await fs.writeFile(path.join(OUTPUT_DIR, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${withBasePath('/sitemap.xml')}\n`, 'utf8');
 
-  process.stdout.write(`Built ${payload.recipes.length} recipe pages for ${Object.keys(LOCALES).length} locales in ${OUTPUT_DIR}\n`);
+  process.stdout.write(`Built ${recipes.length} recipe pages for ${Object.keys(LOCALES).length} locales in ${OUTPUT_DIR}\n`);
 }
 
 main().catch((error) => {
