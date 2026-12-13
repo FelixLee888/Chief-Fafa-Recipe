@@ -5,6 +5,7 @@ import {
   isPlaceholderInstructions,
   isUsableRecipeTitle,
   recipePublicationIssue,
+  sourceImageForDoc,
   summaryFromText
 } from '../scripts/refresh_from_doc_ids.mjs';
 import { buildRecipeRedirect, cleanSourceSummary, legacyRecipeSlugs, localizedRecipeContent } from '../scripts/build-site.mjs';
@@ -112,4 +113,14 @@ test('old clementine recipe links redirect after the title changes', () => {
   assert.deepEqual(legacyRecipeSlugs({
     googleDocUrl: 'https://docs.google.com/document/d/1-pTSvDb9Zjlpi_D-hhkuW5GqKDcpk18whL2peb6QSkk/edit'
   }), ['robertwelchuk-ad-french-onion-soup']);
+});
+
+test('source photos remain available when a Google Doc has no inline image', async () => {
+  for (const docId of [
+    '1oYbr6lUKTj_xN3pvfbv_umQoZUledLFAmYx4b8hrYB8',
+    '1oaJ1ZSz25xq9DyNcr6AFKFgmtt7PUJB0MlN7WpocmWA'
+  ]) {
+    assert.equal(await sourceImageForDoc(docId), `/assets/recipe-images/${docId}-source.jpg`);
+  }
+  assert.equal(await sourceImageForDoc('missing-document'), '');
 });

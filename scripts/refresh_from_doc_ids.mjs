@@ -1379,6 +1379,21 @@ async function extractImagesForDoc(docId, docJson, token) {
   return { images, text: extracted.text };
 }
 
+async function sourceImageForDoc(docId) {
+  for (const ext of ['.jpg', '.jpeg', '.png', '.webp']) {
+    const filename = `${docId}-source${ext}`;
+    try {
+      const stat = await fs.stat(path.join(IMAGE_STATIC_DIR, filename));
+      if (stat.isFile() && stat.size > 0) {
+        return `/assets/recipe-images/${filename}`;
+      }
+    } catch {
+      // The source image is optional.
+    }
+  }
+  return '';
+}
+
 function canonicalDocUrl(docId) {
   return `https://docs.google.com/document/d/${docId}/edit`;
 }
@@ -2616,6 +2631,10 @@ async function main() {
     try {
       const docJson = await fetchDoc(docId, token);
       const { images, text } = await extractImagesForDoc(docId, docJson, token);
+      if (images.length === 0) {
+        const sourceImage = await sourceImageForDoc(docId);
+        if (sourceImage) images.push(sourceImage);
+      }
       const cleanText = sanitizeDocumentText(text);
       const preferredDocName = String(entry.name || docJson.title || '').trim();
       const debugDump =
@@ -2910,6 +2929,7 @@ export {
   isPlaceholderIngredients,
   isPlaceholderInstructions,
   recipePublicationIssue,
+  sourceImageForDoc,
   summaryFromText
 };
 
