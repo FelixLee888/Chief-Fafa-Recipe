@@ -8,7 +8,7 @@ import {
   sourceImageForDoc,
   summaryFromText
 } from '../scripts/refresh_from_doc_ids.mjs';
-import { buildRecipeRedirect, cleanSourceSummary, legacyRecipeSlugs, localizedRecipeContent } from '../scripts/build-site.mjs';
+import { buildRecipeHtml, buildRecipeRedirect, cleanSourceSummary, legacyRecipeSlugs, localizedRecipeContent, recipeVideoEmbed } from '../scripts/build-site.mjs';
 
 test('platform and review-status labels are not recipe titles', () => {
   for (const title of [
@@ -122,5 +122,45 @@ test('source photos remain available when a Google Doc has no inline image', asy
   ]) {
     assert.equal(await sourceImageForDoc(docId), `/assets/recipe-images/${docId}-source.jpg`);
   }
+  assert.equal(
+    await sourceImageForDoc('1R0_Fx0FB_zdfr-3_iS_c6kGYtoJEl39fqHf9ctGNXcY'),
+    '/assets/recipe-images/1R0_Fx0FB_zdfr-3_iS_c6kGYtoJEl39fqHf9ctGNXcY-source.jpg'
+  );
   assert.equal(await sourceImageForDoc('missing-document'), '');
+});
+
+test('only recognized video sources receive an embed player', () => {
+  assert.deepEqual(recipeVideoEmbed('https://www.instagram.com/reel/DgIDpy5SWOJ/?igsh=abc'), {
+    src: 'https://www.instagram.com/reel/DgIDpy5SWOJ/embed/', portrait: true
+  });
+  assert.deepEqual(recipeVideoEmbed('https://www.youtube.com/watch?v=j4lKXjkUkp4'), {
+    src: 'https://www.youtube-nocookie.com/embed/j4lKXjkUkp4', portrait: false
+  });
+  assert.deepEqual(recipeVideoEmbed('https://www.facebook.com/reel/1872624516703874/'), {
+    src: 'https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Freel%2F1872624516703874%2F&show_text=0', portrait: true
+  });
+  assert.deepEqual(recipeVideoEmbed('https://www.tiktok.com/@chef/video/1234567890123456789'), {
+    src: 'https://www.tiktok.com/player/v1/1234567890123456789', portrait: true
+  });
+  assert.equal(recipeVideoEmbed('https://www.facebook.com/photo.php?fbid=1752115513587820'), null);
+  assert.equal(recipeVideoEmbed('https://instagram.com.evil.test/reel/DgIDpy5SWOJ/'), null);
+});
+
+test('video details embed the original player while photo details show the image', () => {
+  const recipe = {
+    title: 'Mandarin Burrata Plate', slug: 'mandarin-burrata-plate', summary: 'Mandarin and burrata.',
+    cuisine: 'Global', type: 'Appetizer', tags: [], ingredients: ['Mandarin'],
+    instructions: ['Plate the fruit.'], notes: [], image: '/assets/recipe-images/mandarin.png',
+    sourceUrl: 'https://www.instagram.com/reel/DgIDpy5SWOJ/'
+  };
+  const videoHtml = buildRecipeHtml({ site: {}, recipe, locale: 'en' });
+  assert.match(videoHtml, /<iframe src="https:\/\/www\.instagram\.com\/reel\/DgIDpy5SWOJ\/embed\/"/);
+  assert.doesNotMatch(videoHtml, /<figure class="recipe-hero-image">/);
+  assert.match(videoHtml, /<meta property="og:image" content="\/assets\/recipe-images\/mandarin\.png">/);
+
+  const photoHtml = buildRecipeHtml({ site: {}, recipe: {
+    ...recipe, sourceUrl: 'https://www.facebook.com/photo.php?fbid=1752115513587820'
+  }, locale: 'en' });
+  assert.doesNotMatch(photoHtml, /<iframe/);
+  assert.match(photoHtml, /<figure class="recipe-hero-image">/);
 });

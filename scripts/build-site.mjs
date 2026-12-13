@@ -52,6 +52,7 @@ const LOCALES = {
     switchTheme: 'Switch color theme',
     source: 'Source',
     googleDoc: 'Google Doc',
+    originalVideo: 'Original recipe video',
     coverAlt: "Chef Fafa's Recipe cover image",
     audioUnmute: 'Unmute video',
     audioMute: 'Mute video',
@@ -90,6 +91,7 @@ const LOCALES = {
     switchTheme: '切換深淺模式',
     source: '原始頁面',
     googleDoc: 'Google 文件',
+    originalVideo: '原始食譜影片',
     coverAlt: '花花之食譜封面圖',
     audioUnmute: '開啟聲音',
     audioMute: '靜音',
@@ -128,6 +130,7 @@ const LOCALES = {
     switchTheme: 'テーマ切替',
     source: '元ページ',
     googleDoc: 'Google ドキュメント',
+    originalVideo: '元のレシピ動画',
     coverAlt: 'Chef Fafa レシピのカバー画像',
     audioUnmute: '音声オン',
     audioMute: 'ミュート',
@@ -321,6 +324,47 @@ function hostFromUrl(url) {
   } catch {
     return String(url || '');
   }
+}
+
+function recipeVideoEmbed(sourceUrl) {
+  let url;
+  try {
+    url = new URL(String(sourceUrl || ''));
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:') return null;
+
+  const host = url.hostname.toLowerCase().replace(/^(www|m)\./, '');
+  const pathname = url.pathname;
+  if (host === 'instagram.com') {
+    const match = pathname.match(/^\/reels?\/([A-Za-z0-9_-]{5,})\/?$/);
+    if (match) return { src: `https://www.instagram.com/reel/${match[1]}/embed/`, portrait: true };
+  }
+  if (host === 'facebook.com') {
+    const match = pathname.match(/^\/(?:reel|videos)\/(\d{8,})\/?$/);
+    const id = match?.[1] || (/^\/watch\/?$/.test(pathname) ? url.searchParams.get('v') : '');
+    if (/^\d{8,}$/.test(id || '')) {
+      const videoUrl = pathname.startsWith('/reel/')
+        ? `https://www.facebook.com/reel/${id}/`
+        : pathname.startsWith('/videos/')
+          ? `https://www.facebook.com/videos/${id}/`
+          : `https://www.facebook.com/watch/?v=${id}`;
+      return { src: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(videoUrl)}&show_text=0`, portrait: pathname.startsWith('/reel/') };
+    }
+  }
+  if (host === 'youtube.com' || host === 'youtu.be') {
+    const match = pathname.match(/^\/(?:shorts|live|embed)\/([A-Za-z0-9_-]{11})\/?$/);
+    const id = host === 'youtu.be' ? pathname.replace(/^\/|\/$/g, '') : match?.[1] || (/^\/watch\/?$/.test(pathname) ? url.searchParams.get('v') : '');
+    if (/^[A-Za-z0-9_-]{11}$/.test(id || '')) {
+      return { src: `https://www.youtube-nocookie.com/embed/${id}`, portrait: pathname.startsWith('/shorts/') };
+    }
+  }
+  if (host === 'tiktok.com') {
+    const match = pathname.match(/^\/@[^/]+\/video\/(\d{10,})\/?$/);
+    if (match) return { src: `https://www.tiktok.com/player/v1/${match[1]}`, portrait: true };
+  }
+  return null;
 }
 
 function cleanCardSummary(summary) {
@@ -640,9 +684,13 @@ function buildRecipeHtml({ site, recipe, locale }) {
   const cuisine = localizeCuisine(locale, recipe.cuisine);
   const type = localizeType(locale, recipe.type);
 
-  const image = recipe.image
+  const video = recipeVideoEmbed(recipe.sourceUrl);
+  const image = !video && recipe.image
     ? `<figure class="recipe-hero-image"><img src="${escapeHtml(siteScopedUrl(recipe.image))}" alt="${escapeHtml(view.title)}" loading="eager" decoding="async"></figure>`
     : '';
+  const media = video
+    ? `<div class="recipe-video${video.portrait ? ' recipe-video--portrait' : ''}"><iframe src="${escapeHtml(video.src)}" title="${escapeHtml(`${labels.originalVideo}: ${view.title}`)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>`
+    : image;
 
   const sourceLinkItems = [
     recipe.sourceUrl
@@ -713,7 +761,7 @@ function buildRecipeHtml({ site, recipe, locale }) {
       <p class="eyebrow">${escapeHtml(cuisine)} • ${escapeHtml(type)}</p>
       <h1>${escapeHtml(view.title)}</h1>
       <p class="recipe-summary">${escapeHtml(view.summary)}</p>
-      ${image}
+      ${media}
 
       <section class="recipe-stats" aria-label="Recipe details">
         <div><strong>${escapeHtml(labels.prep)}:</strong> ${escapeHtml(recipe.prepTime || 'TBD')}</div>
@@ -876,7 +924,7 @@ async function main() {
   process.stdout.write(`Built ${recipes.length} recipe pages for ${Object.keys(LOCALES).length} locales in ${OUTPUT_DIR}\n`);
 }
 
-export { cleanSourceSummary, localizedRecipeContent, legacyRecipeSlugs, buildRecipeRedirect };
+export { cleanSourceSummary, localizedRecipeContent, legacyRecipeSlugs, buildRecipeRedirect, recipeVideoEmbed, buildRecipeHtml };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((error) => {
