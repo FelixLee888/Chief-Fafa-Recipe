@@ -12,7 +12,10 @@ const FAVICON_FILE = 'fafa_icon.png';
 const FAVICON_32_FILE = 'favicon-32.png';
 const APPLE_TOUCH_ICON_FILE = 'apple-touch-icon.png';
 const FAVICON_VERSION = '20260227-2';
+const STYLES_VERSION = '20261213-1';
 const BASE_PATH = normalizeBasePath(process.env.SITE_BASE_PATH || '');
+// Instagram rejects this reel in embeds even though the original post opens.
+const EXTERNAL_ONLY_REELS = new Set(['DgIDpy5SWOJ']);
 const LEGACY_SLUGS_BY_DOC_ID = {
   '1D3dE2Kgio_JSN_9Imwqh9vc0UaVrCDkbbjmpJW4Bs2Y': ['dans-un-salad'],
   '1-pTSvDb9Zjlpi_D-hhkuW5GqKDcpk18whL2peb6QSkk': ['robertwelchuk-ad-french-onion-soup']
@@ -53,6 +56,7 @@ const LOCALES = {
     source: 'Source',
     googleDoc: 'Google Doc',
     originalVideo: 'Original recipe video',
+    watchOriginalVideo: 'Watch original video on Instagram',
     coverAlt: "Chef Fafa's Recipe cover image",
     audioUnmute: 'Unmute video',
     audioMute: 'Mute video',
@@ -92,6 +96,7 @@ const LOCALES = {
     source: '原始頁面',
     googleDoc: 'Google 文件',
     originalVideo: '原始食譜影片',
+    watchOriginalVideo: '在 Instagram 觀看原始影片',
     coverAlt: '花花之食譜封面圖',
     audioUnmute: '開啟聲音',
     audioMute: '靜音',
@@ -131,6 +136,7 @@ const LOCALES = {
     source: '元ページ',
     googleDoc: 'Google ドキュメント',
     originalVideo: '元のレシピ動画',
+    watchOriginalVideo: 'Instagram で元の動画を見る',
     coverAlt: 'Chef Fafa レシピのカバー画像',
     audioUnmute: '音声オン',
     audioMute: 'ミュート',
@@ -339,7 +345,11 @@ function recipeVideoEmbed(sourceUrl) {
   const pathname = url.pathname;
   if (host === 'instagram.com') {
     const match = pathname.match(/^\/reels?\/([A-Za-z0-9_-]{5,})\/?$/);
-    if (match) return { src: `https://www.instagram.com/reel/${match[1]}/embed/`, portrait: true };
+    if (match) return {
+      src: `https://www.instagram.com/reel/${match[1]}/embed/`,
+      portrait: true,
+      externalOnly: EXTERNAL_ONLY_REELS.has(match[1])
+    };
   }
   if (host === 'facebook.com') {
     const match = pathname.match(/^\/(?:reel|videos)\/(\d{8,})\/?$/);
@@ -596,7 +606,7 @@ function buildIndexHtml({ site, recipes, locale }) {
   ${alternateLinks({ kind: 'index' }, locale)}
   ${faviconLinks()}
   ${themeBootScript()}
-  <link rel="stylesheet" href="${assetUrl('styles.css')}">
+  <link rel="stylesheet" href="${assetUrl('styles.css')}?v=${STYLES_VERSION}">
   <script type="application/ld+json">${listSchema}</script>
 </head>
 <body>
@@ -688,7 +698,9 @@ function buildRecipeHtml({ site, recipe, locale }) {
   const image = !video && recipe.image
     ? `<figure class="recipe-hero-image"><img src="${escapeHtml(siteScopedUrl(recipe.image))}" alt="${escapeHtml(view.title)}" loading="eager" decoding="async"></figure>`
     : '';
-  const media = video
+  const media = video?.externalOnly
+    ? `<p class="recipe-video-link"><a href="${escapeHtml(recipe.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(labels.watchOriginalVideo)}</a></p>`
+    : video
     ? `<div class="recipe-video${video.portrait ? ' recipe-video--portrait' : ''}"><iframe src="${escapeHtml(video.src)}" title="${escapeHtml(`${labels.originalVideo}: ${view.title}`)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>`
     : image;
 
@@ -730,7 +742,7 @@ function buildRecipeHtml({ site, recipe, locale }) {
   ${alternateLinks({ kind: 'recipe', slug: recipe.slug }, locale)}
   ${faviconLinks()}
   ${themeBootScript()}
-  <link rel="stylesheet" href="${assetUrl('styles.css')}">
+  <link rel="stylesheet" href="${assetUrl('styles.css')}?v=${STYLES_VERSION}">
   <script type="application/ld+json">${schema}</script>
 </head>
 <body>

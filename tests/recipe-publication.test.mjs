@@ -130,9 +130,10 @@ test('source photos remain available when a Google Doc has no inline image', asy
 });
 
 test('only recognized video sources receive an embed player', () => {
-  assert.deepEqual(recipeVideoEmbed('https://www.instagram.com/reel/DgIDpy5SWOJ/?igsh=abc'), {
-    src: 'https://www.instagram.com/reel/DgIDpy5SWOJ/embed/', portrait: true
+  assert.deepEqual(recipeVideoEmbed('https://www.instagram.com/reel/DPL3QcqkyM4/?igsh=abc'), {
+    src: 'https://www.instagram.com/reel/DPL3QcqkyM4/embed/', portrait: true, externalOnly: false
   });
+  assert.equal(recipeVideoEmbed('https://www.instagram.com/reel/DgIDpy5SWOJ/').externalOnly, true);
   assert.deepEqual(recipeVideoEmbed('https://www.youtube.com/watch?v=j4lKXjkUkp4'), {
     src: 'https://www.youtube-nocookie.com/embed/j4lKXjkUkp4', portrait: false
   });
@@ -151,12 +152,19 @@ test('video details embed the original player while photo details show the image
     title: 'Mandarin Burrata Plate', slug: 'mandarin-burrata-plate', summary: 'Mandarin and burrata.',
     cuisine: 'Global', type: 'Appetizer', tags: [], ingredients: ['Mandarin'],
     instructions: ['Plate the fruit.'], notes: [], image: '/assets/recipe-images/mandarin.png',
-    sourceUrl: 'https://www.instagram.com/reel/DgIDpy5SWOJ/'
+    sourceUrl: 'https://www.instagram.com/reel/DPL3QcqkyM4/'
   };
   const videoHtml = buildRecipeHtml({ site: {}, recipe, locale: 'en' });
-  assert.match(videoHtml, /<iframe src="https:\/\/www\.instagram\.com\/reel\/DgIDpy5SWOJ\/embed\/"/);
+  assert.match(videoHtml, /<iframe src="https:\/\/www\.instagram\.com\/reel\/DPL3QcqkyM4\/embed\/"/);
   assert.doesNotMatch(videoHtml, /<figure class="recipe-hero-image">/);
   assert.match(videoHtml, /<meta property="og:image" content="\/assets\/recipe-images\/mandarin\.png">/);
+  assert.match(videoHtml, /styles\.css\?v=20261213-1/);
+
+  const restrictedHtml = buildRecipeHtml({ site: {}, recipe: {
+    ...recipe, sourceUrl: 'https://www.instagram.com/reel/DgIDpy5SWOJ/'
+  }, locale: 'en' });
+  assert.doesNotMatch(restrictedHtml, /<iframe|<figure class="recipe-hero-image">/);
+  assert.match(restrictedHtml, /Watch original video on Instagram/);
 
   const photoHtml = buildRecipeHtml({ site: {}, recipe: {
     ...recipe, sourceUrl: 'https://www.facebook.com/photo.php?fbid=1752115513587820'
