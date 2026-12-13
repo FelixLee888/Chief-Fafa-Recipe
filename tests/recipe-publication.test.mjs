@@ -7,7 +7,7 @@ import {
   recipePublicationIssue,
   summaryFromText
 } from '../scripts/refresh_from_doc_ids.mjs';
-import { cleanSourceSummary, localizedRecipeContent } from '../scripts/build-site.mjs';
+import { buildRecipeRedirect, cleanSourceSummary, legacyRecipeSlugs, localizedRecipeContent } from '../scripts/build-site.mjs';
 
 test('platform and review-status labels are not recipe titles', () => {
   for (const title of [
@@ -98,4 +98,12 @@ test('published summaries omit social metrics and capture boilerplate', () => {
   assert.equal(cleanSourceSummary('42K likes, 431 comments - creator on December 7: Recipe'), '');
   assert.equal(cleanSourceSummary('Video recipe captured: Instagram.'), '');
   assert.equal(localizedRecipeContent({ summary: '42K likes, 431 comments - Recipe' }, 'en').summary, '');
+});
+
+test('old clementine recipe links redirect after the title changes', () => {
+  assert.deepEqual(legacyRecipeSlugs({
+    googleDocUrl: 'https://docs.google.com/document/d/1D3dE2Kgio_JSN_9Imwqh9vc0UaVrCDkbbjmpJW4Bs2Y/edit'
+  }), ['dans-un-salad']);
+  assert.match(buildRecipeRedirect('en', 'creme-brulee-de-clementine'),
+    /content="0; url=\/en\/recipes\/creme-brulee-de-clementine\.html"/);
 });

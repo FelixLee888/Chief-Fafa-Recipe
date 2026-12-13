@@ -13,6 +13,9 @@ const FAVICON_32_FILE = 'favicon-32.png';
 const APPLE_TOUCH_ICON_FILE = 'apple-touch-icon.png';
 const FAVICON_VERSION = '20260227-2';
 const BASE_PATH = normalizeBasePath(process.env.SITE_BASE_PATH || '');
+const LEGACY_SLUGS_BY_DOC_ID = {
+  '1D3dE2Kgio_JSN_9Imwqh9vc0UaVrCDkbbjmpJW4Bs2Y': ['dans-un-salad']
+};
 
 const LOCALES = {
   en: {
@@ -289,6 +292,26 @@ function indexUrl(locale) {
 
 function recipeUrl(locale, slug) {
   return withBasePath(`/${locale}/recipes/${slug}.html`);
+}
+
+function legacyRecipeSlugs(recipe) {
+  const docId = String(recipe.googleDocUrl || '').match(/\/document\/d\/([A-Za-z0-9_-]+)/)?.[1];
+  return LEGACY_SLUGS_BY_DOC_ID[docId] || [];
+}
+
+function buildRecipeRedirect(locale, slug) {
+  const url = escapeHtml(recipeUrl(locale, slug));
+  return `<!doctype html>
+<html lang="${escapeHtml(locale)}">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="refresh" content="0; url=${url}">
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="${url}">
+  <title>Recipe moved</title>
+</head>
+<body><a href="${url}">Open recipe</a></body>
+</html>`;
 }
 
 function hostFromUrl(url) {
@@ -831,6 +854,18 @@ async function main() {
         await fs.writeFile(path.join(recipeDir, `${recipe.slug}.html`), html, 'utf8');
       })
     );
+
+    const currentSlugs = new Set(recipes.map((recipe) => recipe.slug));
+    for (const recipe of recipes) {
+      for (const legacySlug of legacyRecipeSlugs(recipe)) {
+        if (legacySlug === recipe.slug || currentSlugs.has(legacySlug)) continue;
+        await fs.writeFile(
+          path.join(recipeDir, `${legacySlug}.html`),
+          buildRecipeRedirect(locale, recipe.slug),
+          'utf8'
+        );
+      }
+    }
   }
 
   await fs.writeFile(path.join(OUTPUT_DIR, 'index.html'), buildRootIndex(), 'utf8');
@@ -840,7 +875,7 @@ async function main() {
   process.stdout.write(`Built ${recipes.length} recipe pages for ${Object.keys(LOCALES).length} locales in ${OUTPUT_DIR}\n`);
 }
 
-export { cleanSourceSummary, localizedRecipeContent };
+export { cleanSourceSummary, localizedRecipeContent, legacyRecipeSlugs, buildRecipeRedirect };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((error) => {
