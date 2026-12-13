@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { recipePublicationIssue } from './refresh_from_doc_ids.mjs';
 
 const DATA_PATH = path.resolve('data/recipes.json');
@@ -251,7 +252,7 @@ function localizedRecipeContent(recipe, locale) {
   const localeMap = recipe?.translations && typeof recipe.translations === 'object' ? recipe.translations : null;
   const translated = localeMap && localeMap[locale] && typeof localeMap[locale] === 'object' ? localeMap[locale] : null;
 
-  if (!translated) return recipe;
+  if (!translated) return { ...recipe, summary: cleanSourceSummary(recipe.summary) };
 
   let ingredients = Array.isArray(translated.ingredients) && translated.ingredients.length > 0 ? translated.ingredients : recipe.ingredients;
   let instructions = Array.isArray(translated.instructions) && translated.instructions.length > 0 ? translated.instructions : recipe.instructions;
@@ -268,11 +269,18 @@ function localizedRecipeContent(recipe, locale) {
   return {
     ...recipe,
     title: String(translated.title || recipe.title || ''),
-    summary: String(translated.summary || recipe.summary || ''),
+    summary: cleanSourceSummary(translated.summary || recipe.summary || ''),
     ingredients,
     instructions,
     notes: Array.isArray(notes) ? notes : []
   };
+}
+
+function cleanSourceSummary(value) {
+  const text = String(value || '').trim();
+  if (/^[\d,.]+\s*[kmb]?\s+likes?\s*,\s*[\d,.]+\s*[kmb]?\s+comments?\b/i.test(text)) return '';
+  if (/^video recipe captured\s*:/i.test(text)) return '';
+  return text;
 }
 
 function indexUrl(locale) {
@@ -292,7 +300,7 @@ function hostFromUrl(url) {
 }
 
 function cleanCardSummary(summary) {
-  const text = String(summary || '')
+  const text = cleanSourceSummary(summary)
     .replace(/\s+/g, ' ')
     .replace(/\s*([,.;:!?])/g, '$1')
     .trim();
@@ -832,7 +840,11 @@ async function main() {
   process.stdout.write(`Built ${recipes.length} recipe pages for ${Object.keys(LOCALES).length} locales in ${OUTPUT_DIR}\n`);
 }
 
-main().catch((error) => {
-  process.stderr.write(`${error.message}\n`);
-  process.exitCode = 1;
-});
+export { cleanSourceSummary, localizedRecipeContent };
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 1;
+  });
+}

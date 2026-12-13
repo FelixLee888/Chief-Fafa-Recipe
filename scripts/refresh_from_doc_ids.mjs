@@ -245,6 +245,8 @@ function normalizeLocale(value, fallback = 'en') {
 
   if (raw === 'en' || raw.startsWith('en-') || raw.includes('english')) return 'en';
   if (raw === 'ja' || raw.startsWith('ja-') || raw.includes('japanese') || raw.includes('日本')) return 'ja';
+  if (raw === 'ko' || raw.startsWith('ko-') || raw.includes('korean') || raw.includes('한국')) return 'ko';
+  if (raw === 'fr' || raw.startsWith('fr-') || raw.includes('french')) return 'fr';
   if (
     raw === 'zh' ||
     raw.startsWith('zh-') ||
@@ -272,7 +274,8 @@ function scriptCounts(text) {
   const hiraKata = (sample.match(/[\u3040-\u30ff]/g) || []).length;
   const cjk = (sample.match(/[\u3400-\u9fff]/g) || []).length;
   const latin = (sample.match(/[A-Za-z]/g) || []).length;
-  return { hiraKata, cjk, latin };
+  const hangul = (sample.match(/[\uac00-\ud7af]/g) || []).length;
+  return { hiraKata, cjk, latin, hangul };
 }
 
 function leadingScriptCounts(lines) {
@@ -326,6 +329,9 @@ function detectRecipeLanguage({ title = '', summary = '', ingredients = [], inst
   const coreSample = coreLines.join('\n').trim();
   const coreCounts = scriptCounts(coreSample);
   const coreLead = leadingScriptCounts(coreLines);
+  if (coreCounts.hangul >= 3 || counts.hangul >= 8) return 'ko';
+  const titleCounts = scriptCounts(title);
+  if (titleCounts.cjk >= 3 && titleCounts.latin === 0 && titleCounts.hiraKata === 0) return 'zh-Hant';
   const jpHints = (sample.match(/(?:の|です|ます|ません|材料|作り方|手順|しょうゆ|みりん|ごま|にんにく|ねぎ|レシピ|料理)/g) || []).length;
   const zhHints = (sample.match(/(?:的|了|和|在|把|做法|步驟|步骤|食材|醬|酱|蔥|葱|雞|鸡|豬|猪|分鐘|分钟|小時|小时|料理)/g) || []).length;
 
@@ -348,6 +354,9 @@ function detectRecipeLanguage({ title = '', summary = '', ingredients = [], inst
     if (jpHints > zhHints && (jpHints >= 2 || lead.jp >= 2)) return 'ja';
     return 'zh-Hant';
   }
+
+  const frenchHints = (sample.match(/\b(?:ingrédients?|préparation|clémentines?|recette|fouette|ajoute|enfourne|crème|jaunes? d[’']œufs)\b/giu) || []).length;
+  if (frenchHints >= 3) return 'fr';
 
   if (counts.latin > 0) return 'en';
   return 'en';
@@ -391,17 +400,20 @@ function supportedOpenAIModel(model, purpose) {
 
 function localeLabel(locale) {
   if (locale === 'ja') return 'Japanese';
+  if (locale === 'ko') return 'Korean';
+  if (locale === 'fr') return 'French';
   if (locale === 'zh-Hant') return 'Traditional Chinese';
   return 'English';
 }
 
 function titleScriptProfile(text) {
   const sample = String(text || '').trim();
-  if (!sample) return { latin: 0, cjk: 0, jpKana: 0 };
+  if (!sample) return { latin: 0, cjk: 0, jpKana: 0, hangul: 0 };
   return {
     latin: (sample.match(/[A-Za-z]/g) || []).length,
     cjk: (sample.match(/[\u3400-\u9fff]/g) || []).length,
-    jpKana: (sample.match(/[\u3040-\u30ff]/g) || []).length
+    jpKana: (sample.match(/[\u3040-\u30ff]/g) || []).length,
+    hangul: (sample.match(/[\uac00-\ud7af]/g) || []).length
   };
 }
 
@@ -413,7 +425,7 @@ function titleAlreadyMatchesLocale(title, locale) {
   if (locale === 'ja') {
     return profile.jpKana > 0 || (profile.cjk > 0 && profile.latin === 0);
   }
-  return profile.latin > 0 && profile.cjk === 0 && profile.jpKana === 0;
+  return profile.latin > 0 && profile.cjk === 0 && profile.jpKana === 0 && profile.hangul === 0;
 }
 
 function normalizeTranslatedTitleCandidate(value, fallback) {
@@ -437,6 +449,7 @@ function detectTitleSourceLocale(title, fallbackLocale) {
   if (!normalized) return fallbackLocale;
   const profile = titleScriptProfile(normalized);
   if (profile.jpKana > 0) return 'ja';
+  if (profile.hangul > 0) return 'ko';
   if (profile.cjk > 0 && profile.latin === 0) return 'zh-Hant';
   if (profile.latin > 0 && profile.cjk === 0 && profile.jpKana === 0) return 'en';
   return fallbackLocale;
@@ -478,6 +491,8 @@ function parseAssistantJson(text) {
 
 function localeToGoogleLang(locale) {
   const normalized = normalizeLocale(locale, 'en');
+  if (normalized === 'ko') return 'ko';
+  if (normalized === 'fr') return 'fr';
   if (normalized === 'zh-Hant') return 'zh-TW';
   if (normalized === 'ja') return 'ja';
   return 'en';
@@ -515,7 +530,27 @@ function recipeTranslationLooksValid(sourcePayload, translated, targetLocale) {
   if (targetLocale === 'ja') {
     return (translatedText.match(/[\u3040-\u30ff]/g) || []).length >= 3;
   }
-  return (translatedText.match(/[A-Za-z]/g) || []).length >= 8;
+  return englishRecipeContentIssue(translated) === '';
+}
+
+function englishTextIssue(value, title = false) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  const latin = (text.match(/[A-Za-z]/g) || []).length;
+  const foreign = (text.match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g) || []).length;
+  if ((title && foreign > 0) || (foreign > 0 && latin === 0) || foreign > Math.max(8, latin * 0.75)) {
+    return 'contains untranslated text';
+  }
+  return '';
+}
+
+function englishRecipeContentIssue(recipe) {
+  if (englishTextIssue(recipe.title, true)) return 'English recipe contains untranslated text';
+  for (const value of [recipe.summary, ...(recipe.ingredients || []), ...(recipe.instructions || [])]) {
+    if (englishTextIssue(value)) return 'English recipe contains untranslated text';
+  }
+  if (!/[A-Za-z]/.test(String(recipe.title || ''))) return 'English recipe title is not translated';
+  return '';
 }
 
 async function translateTextViaGoogle(text, sourceLocale, targetLocale, translationConfig) {
@@ -828,10 +863,10 @@ async function translateRecipeContent(source, sourceLocale, targetLocale, transl
   }
 
   const originalTitle = safeString(sourcePayload.title);
-  if (titleAlreadyMatchesLocale(originalTitle, targetLocale)) {
+  if (sourceLocale !== 'fr' && titleAlreadyMatchesLocale(originalTitle, targetLocale)) {
     translated.title = originalTitle;
   } else {
-    const titleSourceLocale = detectTitleSourceLocale(originalTitle, sourceLocale);
+    const titleSourceLocale = sourceLocale === 'fr' ? 'fr' : detectTitleSourceLocale(originalTitle, sourceLocale);
     try {
       const stableTitle = await translateTextViaGoogle(originalTitle, titleSourceLocale, targetLocale, translationConfig);
       if (isUsableRecipeTitle(stableTitle)) {
@@ -1576,6 +1611,7 @@ function isUsableRecipeTitle(title) {
   if (/^https?:\/\//i.test(clean)) return false;
   if (/^(?:instagram|facebook|tiktok|youtube)(?:\s+(?:post|reel|video|recipe))?$/i.test(clean)) return false;
   if (/^(?:unverified|source unavailable|recipe not identified)\b/i.test(clean)) return false;
+  if (/^(?:click here for (?:the )?recipe|too much of a (?:reward|treat)|レシピはこちら|ご褒美すぎる|요즘 .{0,24}유행)/iu.test(clean)) return false;
   if (TITLE_PLACEHOLDER_RE.test(clean)) return false;
   if (TITLE_STOP_RE.test(clean)) return false;
   if (looksLikeMetadataValue(clean)) return false;
@@ -1751,7 +1787,16 @@ function summaryFromText(text, ingredients = [], title = '') {
   const explicitSummary = sectionLinesFromText(text, SUMMARY_SECTION_LINE_RE)
     .join(' ')
     .trim();
-  if (explicitSummary) return explicitSummary.slice(0, 600);
+  if (explicitSummary && !isGenericSummary(explicitSummary)) return explicitSummary.slice(0, 600);
+
+  const caption = String(text || '')
+    .split('\n')
+    .map((line) => line.trim())
+    .find((line) => isSocialMetricsLine(line));
+  if (caption) {
+    const body = caption.replace(/^.*?\bon\s+[^:]{4,80}:\s*["“]?/i, '').replace(/["”]\.?\s*$/, '').trim();
+    if (body !== caption && body) return body.slice(0, 600);
+  }
 
   const ingredientKeys = new Set(
     (Array.isArray(ingredients) ? ingredients : [])
@@ -1768,6 +1813,7 @@ function summaryFromText(text, ingredients = [], title = '') {
       if (/^https?:\/\//i.test(line)) return false;
       if (isLikelyRecipeMetadataLine(line)) return false;
       if (isCommentOrSocialLine(line)) return false;
+      if (isSocialMetricsLine(line)) return false;
       if (isPromoLine(line)) return false;
       if (/^(?:video\s+recipe\s+captured|recipe\s+submitted\s+as\s+text)\s*[:：]/i.test(line)) return false;
       if (/^chef\s+fafa\s+clean\s+recipe(?:\s+v\d+)?$/i.test(line)) return false;
@@ -2285,13 +2331,23 @@ function isGenericSummary(summary) {
   if (/^video link$/i.test(clean)) return true;
   if (/^recipe imported from google doc\.?$/i.test(clean)) return true;
   if (/^see source url/i.test(clean)) return true;
+  if (/^video recipe captured\s*:/i.test(clean)) return true;
+  if (isSocialMetricsLine(clean)) return true;
   return false;
+}
+
+function isSocialMetricsLine(value) {
+  return /^\s*[\d,.]+\s*[kmb]?\s+likes?\s*,\s*[\d,.]+\s*[kmb]?\s+comments?\b/i.test(String(value || ''));
 }
 
 function recipePublicationIssue(recipe) {
   if (!isUsableRecipeTitle(recipe.title)) return 'recipe title is not identified';
   if (isPlaceholderIngredients(recipe.ingredients) && isPlaceholderInstructions(recipe.instructions)) {
     return 'no verified ingredients or method';
+  }
+  if (recipe.translations?.en) {
+    const issue = englishRecipeContentIssue(recipe.translations.en);
+    if (issue) return issue;
   }
   return '';
 }
@@ -2837,7 +2893,14 @@ async function main() {
   process.stdout.write(`Wrote ${recipes.length} recipes to ${OUTPUT_RECIPES}\n`);
 }
 
-export { isUsableRecipeTitle, isPlaceholderIngredients, isPlaceholderInstructions, recipePublicationIssue };
+export {
+  detectRecipeLanguage,
+  isUsableRecipeTitle,
+  isPlaceholderIngredients,
+  isPlaceholderInstructions,
+  recipePublicationIssue,
+  summaryFromText
+};
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((error) => {

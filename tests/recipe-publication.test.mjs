@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  detectRecipeLanguage,
   isPlaceholderInstructions,
   isUsableRecipeTitle,
-  recipePublicationIssue
+  recipePublicationIssue,
+  summaryFromText
 } from '../scripts/refresh_from_doc_ids.mjs';
+import { cleanSourceSummary, localizedRecipeContent } from '../scripts/build-site.mjs';
 
 test('platform and review-status labels are not recipe titles', () => {
   for (const title of [
@@ -47,4 +50,52 @@ test('a real dish with recipe evidence remains publishable', () => {
     ingredients: ['Not clearly detected from source.'],
     instructions: ['Not clearly detected from source.']
   }), 'no verified ingredients or method');
+});
+
+test('Korean and French source recipes are not mistaken for English', () => {
+  assert.equal(detectRecipeLanguage({
+    title: '바삭한 김컵',
+    summary: '김을 접어 바삭하게 굽습니다.',
+    ingredients: ['김', '참기름']
+  }), 'ko');
+  assert.equal(detectRecipeLanguage({
+    title: 'Crème brûlée de clémentine',
+    summary: 'Une recette avec des clémentines, des jaunes d’œufs et de la crème.',
+    ingredients: ['sucre', 'lait']
+  }), 'fr');
+});
+
+test('untranslated English pages and promotional titles are rejected', () => {
+  for (const title of ['Too much of a reward✨', 'Click here for the recipe🥕', 'ご褒美すぎる✨']) {
+    assert.equal(isUsableRecipeTitle(title), false, title);
+  }
+  assert.equal(recipePublicationIssue({
+    title: '바삭한 김컵',
+    ingredients: ['김'],
+    instructions: ['김을 굽는다'],
+    translations: { en: { title: '바삭한 김컵', summary: '김컵을 만들어요', ingredients: ['김'], instructions: ['김을 굽는다'] } }
+  }), 'English recipe contains untranslated text');
+  assert.equal(recipePublicationIssue({
+    title: 'Black Sesame Cotton Sponge Cake',
+    ingredients: ['70ml corn oil（玉米油油）'],
+    instructions: ['Warm up the corn oil 将玉米油加至温热'],
+    translations: { en: {
+      title: 'Black Sesame Cotton Sponge Cake',
+      summary: 'Soft black sesame sponge cake.',
+      ingredients: ['70ml corn oil（玉米油油）'],
+      instructions: ['Warm up the corn oil 将玉米油加至温热']
+    } }
+  }), '');
+});
+
+test('social engagement metrics are not a recipe summary', () => {
+  const caption = '42K likes, 431 comments - julia_lmp12 on December 7, 2026: "Crème brûlée de clémentine with milk and sugar."';
+  assert.equal(summaryFromText(`Recipe Summary:\nVideo recipe captured: Instagram.\n${caption}`),
+    'Crème brûlée de clémentine with milk and sugar.');
+});
+
+test('published summaries omit social metrics and capture boilerplate', () => {
+  assert.equal(cleanSourceSummary('42K likes, 431 comments - creator on December 7: Recipe'), '');
+  assert.equal(cleanSourceSummary('Video recipe captured: Instagram.'), '');
+  assert.equal(localizedRecipeContent({ summary: '42K likes, 431 comments - Recipe' }, 'en').summary, '');
 });
