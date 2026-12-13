@@ -66,7 +66,7 @@ test('Korean and French source recipes are not mistaken for English', () => {
 });
 
 test('untranslated English pages and promotional titles are rejected', () => {
-  for (const title of ['Too much of a reward✨', 'Click here for the recipe🥕', 'ご褒美すぎる✨']) {
+  for (const title of ['Too much of a reward✨', 'Click here for the recipe🥕', 'ご褒美すぎる✨', 'robertwelchuk AD French onion soup']) {
     assert.equal(isUsableRecipeTitle(title), false, title);
   }
   assert.equal(recipePublicationIssue({
@@ -98,6 +98,7 @@ test('social engagement metrics are not a recipe summary', () => {
 
 test('published summaries omit social metrics and capture boilerplate', () => {
   assert.equal(cleanSourceSummary('42K likes, 431 comments - creator on December 7: Recipe'), '');
+  assert.equal(cleanSourceSummary('Sponsor AD French onion soup: 60K likes, 522 comments - Recipe'), '');
   assert.equal(cleanSourceSummary('Video recipe captured: Instagram.'), '');
   assert.equal(localizedRecipeContent({ summary: '42K likes, 431 comments - Recipe' }, 'en').summary, '');
 });
@@ -108,4 +109,7 @@ test('old clementine recipe links redirect after the title changes', () => {
   }), ['dans-un-salad']);
   assert.match(buildRecipeRedirect('en', 'creme-brulee-de-clementine'),
     /content="0; url=\/en\/recipes\/creme-brulee-de-clementine\.html"/);
+  assert.deepEqual(legacyRecipeSlugs({
+    googleDocUrl: 'https://docs.google.com/document/d/1-pTSvDb9Zjlpi_D-hhkuW5GqKDcpk18whL2peb6QSkk/edit'
+  }), ['robertwelchuk-ad-french-onion-soup']);
 });

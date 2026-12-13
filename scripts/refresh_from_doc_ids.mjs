@@ -1611,6 +1611,7 @@ function isUsableRecipeTitle(title) {
   if (/^https?:\/\//i.test(clean)) return false;
   if (/^(?:instagram|facebook|tiktok|youtube)(?:\s+(?:post|reel|video|recipe))?$/i.test(clean)) return false;
   if (/^(?:unverified|source unavailable|recipe not identified)\b/i.test(clean)) return false;
+  if (/^@?[\w.]+\s+AD\s+/i.test(clean)) return false;
   if (/^(?:click here for (?:the )?recipe|too much of a (?:reward|treat)|レシピはこちら|ご褒美すぎる|요즘 .{0,24}유행)/iu.test(clean)) return false;
   if (TITLE_PLACEHOLDER_RE.test(clean)) return false;
   if (TITLE_STOP_RE.test(clean)) return false;
@@ -2347,7 +2348,7 @@ function isGenericSummary(summary) {
 }
 
 function isSocialMetricsLine(value) {
-  return /^\s*[\d,.]+\s*[kmb]?\s+likes?\s*,\s*[\d,.]+\s*[kmb]?\s+comments?\b/i.test(String(value || ''));
+  return /\b[\d,.]+\s*[kmb]?\s+likes?\s*,\s*[\d,.]+\s*[kmb]?\s+comments?\b/i.test(String(value || ''));
 }
 
 function recipePublicationIssue(recipe) {

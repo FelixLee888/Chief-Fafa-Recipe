@@ -14,7 +14,8 @@ const APPLE_TOUCH_ICON_FILE = 'apple-touch-icon.png';
 const FAVICON_VERSION = '20260227-2';
 const BASE_PATH = normalizeBasePath(process.env.SITE_BASE_PATH || '');
 const LEGACY_SLUGS_BY_DOC_ID = {
-  '1D3dE2Kgio_JSN_9Imwqh9vc0UaVrCDkbbjmpJW4Bs2Y': ['dans-un-salad']
+  '1D3dE2Kgio_JSN_9Imwqh9vc0UaVrCDkbbjmpJW4Bs2Y': ['dans-un-salad'],
+  '1-pTSvDb9Zjlpi_D-hhkuW5GqKDcpk18whL2peb6QSkk': ['robertwelchuk-ad-french-onion-soup']
 };
 
 const LOCALES = {
@@ -281,7 +282,7 @@ function localizedRecipeContent(recipe, locale) {
 
 function cleanSourceSummary(value) {
   const text = String(value || '').trim();
-  if (/^[\d,.]+\s*[kmb]?\s+likes?\s*,\s*[\d,.]+\s*[kmb]?\s+comments?\b/i.test(text)) return '';
+  if (/\b[\d,.]+\s*[kmb]?\s+likes?\s*,\s*[\d,.]+\s*[kmb]?\s+comments?\b/i.test(text)) return '';
   if (/^video recipe captured\s*:/i.test(text)) return '';
   return text;
 }
