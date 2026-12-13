@@ -1784,6 +1784,16 @@ function titleFromDocName(name, text, ingredients = []) {
 }
 
 function summaryFromText(text, ingredients = [], title = '') {
+  const lines = String(text || '').split('\n').map((line) => line.trim());
+  const recipeSummaryIndex = lines.findIndex((line) => /^recipe\s+summary\s*[:：]/i.test(line));
+  if (recipeSummaryIndex >= 0) {
+    const inline = lines[recipeSummaryIndex].replace(/^recipe\s+summary\s*[:：]\s*/i, '').trim();
+    const labeledSummary = inline || lines.slice(recipeSummaryIndex + 1).find(Boolean) || '';
+    if (labeledSummary && !RECIPE_NOTE_FIELD_LINE_RE.test(labeledSummary) && !isGenericSummary(labeledSummary)) {
+      return labeledSummary.slice(0, 600);
+    }
+  }
+
   const explicitSummary = sectionLinesFromText(text, SUMMARY_SECTION_LINE_RE)
     .join(' ')
     .trim();

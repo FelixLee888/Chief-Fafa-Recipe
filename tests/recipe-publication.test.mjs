@@ -92,6 +92,8 @@ test('social engagement metrics are not a recipe summary', () => {
   const caption = '42K likes, 431 comments - julia_lmp12 on December 7, 2026: "Crème brûlée de clémentine with milk and sugar."';
   assert.equal(summaryFromText(`Recipe Summary:\nVideo recipe captured: Instagram.\n${caption}`),
     'Crème brûlée de clémentine with milk and sugar.');
+  assert.equal(summaryFromText(`Recipe Summary:\nClementine crème brûlée served in the fruit.\nFood Image:\nVideo Description (from original source):\n${caption}`),
+    'Clementine crème brûlée served in the fruit.');
 });
 
 test('published summaries omit social metrics and capture boilerplate', () => {
