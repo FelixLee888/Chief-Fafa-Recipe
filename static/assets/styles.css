@@ -795,7 +795,7 @@ main {
 }
 
 .recipe-video--portrait {
-  max-width: 420px;
+  width: min(100%, 540px, 55vh);
   aspect-ratio: 9 / 16;
 }
 

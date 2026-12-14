@@ -138,7 +138,7 @@ test('only recognized video sources receive an embed player', () => {
     src: 'https://www.youtube-nocookie.com/embed/j4lKXjkUkp4', portrait: false
   });
   assert.deepEqual(recipeVideoEmbed('https://www.facebook.com/reel/1872624516703874/'), {
-    src: 'https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Freel%2F1872624516703874%2F&show_text=0', portrait: true
+    src: 'https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Freel%2F1872624516703874%2F&show_text=0', portrait: false
   });
   assert.deepEqual(recipeVideoEmbed('https://www.tiktok.com/@chef/video/1234567890123456789'), {
     src: 'https://www.tiktok.com/player/v1/1234567890123456789', portrait: true
@@ -158,7 +158,7 @@ test('video details embed the original player while photo details show the image
   assert.match(videoHtml, /<iframe src="https:\/\/www\.instagram\.com\/reel\/DPL3QcqkyM4\/embed\/"/);
   assert.doesNotMatch(videoHtml, /<figure class="recipe-hero-image">/);
   assert.match(videoHtml, /<meta property="og:image" content="\/assets\/recipe-images\/mandarin\.png">/);
-  assert.match(videoHtml, /styles\.css\?v=20261213-1/);
+  assert.match(videoHtml, /styles\.css\?v=20261213-2/);
 
   const restrictedHtml = buildRecipeHtml({ site: {}, recipe: {
     ...recipe, sourceUrl: 'https://www.instagram.com/reel/DgIDpy5SWOJ/'

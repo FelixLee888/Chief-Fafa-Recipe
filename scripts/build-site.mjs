@@ -12,7 +12,7 @@ const FAVICON_FILE = 'fafa_icon.png';
 const FAVICON_32_FILE = 'favicon-32.png';
 const APPLE_TOUCH_ICON_FILE = 'apple-touch-icon.png';
 const FAVICON_VERSION = '20260227-2';
-const STYLES_VERSION = '20261213-1';
+const STYLES_VERSION = '20261213-2';
 const BASE_PATH = normalizeBasePath(process.env.SITE_BASE_PATH || '');
 // Instagram rejects this reel in embeds even though the original post opens.
 const EXTERNAL_ONLY_REELS = new Set(['DgIDpy5SWOJ']);
@@ -360,7 +360,7 @@ function recipeVideoEmbed(sourceUrl) {
         : pathname.startsWith('/videos/')
           ? `https://www.facebook.com/videos/${id}/`
           : `https://www.facebook.com/watch/?v=${id}`;
-      return { src: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(videoUrl)}&show_text=0`, portrait: pathname.startsWith('/reel/') };
+      return { src: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(videoUrl)}&show_text=0`, portrait: false };
     }
   }
   if (host === 'youtube.com' || host === 'youtu.be') {
